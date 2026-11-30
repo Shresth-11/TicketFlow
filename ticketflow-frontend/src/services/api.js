@@ -25,10 +25,13 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    const isAuthCall = error.config?.url?.startsWith('/auth/login') || error.config?.url?.startsWith('/auth/signup');
+    // A failed login is a 401 too; only an expired/invalid session should log the user out.
+    if (error.response && error.response.status === 401 && !isAuthCall) {
       localStorage.removeItem('ticketflow_token');
       localStorage.removeItem('ticketflow_user');
-      if (window.location.pathname !== '/login') {
+      const publicPaths = ['/', '/home', '/login', '/signup'];
+      if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login';
       }
     }

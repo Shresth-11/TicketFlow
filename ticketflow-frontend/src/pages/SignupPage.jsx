@@ -7,11 +7,11 @@ export const SignupPage = () => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('EMPLOYEE');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { register } = useAuth();
+  // AuthContext exposes signup(); calling the non-existent register() made every signup fail.
+  const { signup } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -20,7 +20,7 @@ export const SignupPage = () => {
     setLoading(true);
 
     try {
-      await register(fullName, email, password, role);
+      await signup(email, password, fullName);
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create account');
@@ -88,18 +88,10 @@ export const SignupPage = () => {
             />
           </div>
 
-          <div>
-            <label className="block font-bold text-black mb-1">Account Role</label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="w-full bg-white border-2 border-black rounded-xl px-3 py-2 text-black font-bold focus:outline-none"
-            >
-              <option value="EMPLOYEE">Employee (Submit Tickets)</option>
-              <option value="AGENT">Support Agent (Triage & Resolve)</option>
-              <option value="ADMIN">Administrator (Full Access)</option>
-            </select>
-          </div>
+          <p className="text-[11px] text-slate-700 font-medium">
+            New accounts are created as employees. To try the agent or admin views, sign in with
+            agent@ticketflow.com or admin@ticketflow.com.
+          </p>
 
           <button
             type="submit"

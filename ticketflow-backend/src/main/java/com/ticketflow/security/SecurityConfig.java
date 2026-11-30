@@ -59,6 +59,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/categories").permitAll()
                 .anyRequest().authenticated()
             )
+            // Missing/expired token -> 401 (Spring's default is 403), so the frontend's 401
+            // interceptor logs the user out instead of showing a broken dashboard.
+            .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Authentication required\"}");
+            }))
             .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin))
             .authenticationProvider(authenticationProvider())
             .addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class)

@@ -2,6 +2,7 @@ package com.ticketflow.service;
 
 import com.ticketflow.dto.*;
 import com.ticketflow.entity.*;
+import com.ticketflow.exception.BadRequestException;
 import com.ticketflow.exception.ResourceNotFoundException;
 import com.ticketflow.exception.UnauthorizedAccessException;
 import com.ticketflow.repository.TicketRepository;
@@ -22,7 +23,8 @@ public class TicketService {
     private final UserRepository userRepository;
     private final AiTriageService aiTriageService;
 
-    @Transactional
+    // Not @Transactional: the AI triage call below can take seconds and must not hold a
+    // database transaction open. The single save() at the end is transactional on its own.
     public TicketResponse createTicket(TicketCreateRequest request, User currentUser) {
         Category category = categoryService.getCategoryEntityById(request.getCategoryId());
         Priority initialPriority = request.getPriority() != null ? request.getPriority() : Priority.MEDIUM;
@@ -126,7 +128,8 @@ public class TicketService {
                     .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + assignedToUserId));
 
             if (assignee.getRole() == Role.EMPLOYEE) {
-                throw new UnauthorizedAccessException("Tickets can only be assigned to AGENT or ADMIN users");
+                // Invalid input, not a permission problem: 400 rather than 403.
+                throw new BadRequestException("Tickets can only be assigned to AGENT or ADMIN users");
             }
 
             ticket.setAssignedTo(assignee);
@@ -142,6 +145,10 @@ public class TicketService {
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket not found with ID: " + id));
 
         validateTicketAccess(ticket, currentUser);
+
+        if (currentUser.getRole() == Role.EMPLOYEE && ticket.getStatus() == Status.CLOSED) {
+            throw new BadRequestException("Closed tickets can no longer be edited");
+        }
 
         if (request.getTitle() != null && !request.getTitle().isBlank()) {
             ticket.setTitle(request.getTitle());
@@ -164,6 +171,10 @@ public class TicketService {
             if (request.getAssignedToId() != null) {
                 User assignee = userRepository.findById(request.getAssignedToId())
                         .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + request.getAssignedToId()));
+                // Same rule as assignTicket(); this path previously let staff assign tickets to employees.
+                if (assignee.getRole() == Role.EMPLOYEE) {
+                    throw new BadRequestException("Tickets can only be assigned to AGENT or ADMIN users");
+                }
                 ticket.setAssignedTo(assignee);
             }
         }

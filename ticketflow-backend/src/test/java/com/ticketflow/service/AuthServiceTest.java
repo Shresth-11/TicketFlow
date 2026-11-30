@@ -107,4 +107,24 @@ class AuthServiceTest {
         assertEquals("mocked.jwt.token", response.getToken());
         verify(authenticationManager, times(1)).authenticate(any(UsernamePasswordAuthenticationToken.class));
     }
+
+    @Test
+    void register_IgnoresRequestedRole_AlwaysCreatesEmployee() {
+        RegisterRequest request = RegisterRequest.builder()
+                .email("  Mallory@Test.com ")
+                .password("raw_pass")
+                .fullName("Mallory")
+                .role(Role.ADMIN)
+                .build();
+
+        when(userRepository.existsByEmail("mallory@test.com")).thenReturn(false);
+        when(passwordEncoder.encode("raw_pass")).thenReturn("encoded_pass");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(jwtUtils.generateToken("mallory@test.com", "EMPLOYEE")).thenReturn("mocked.jwt.token");
+
+        AuthResponse response = authService.register(request);
+
+        assertEquals(Role.EMPLOYEE, response.getRole());
+        assertEquals("mallory@test.com", response.getEmail());
+    }
 }

@@ -14,9 +14,13 @@ import java.util.List;
 @Repository
 public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecificationExecutor<Ticket> {
 
+    // Fetch joins load creator, assignee and categories in the same query instead of
+    // one lazy query per ticket per relation when the list is mapped to DTOs.
     @Query("SELECT t FROM Ticket t " +
-           "LEFT JOIN t.assignedTo a " +
-           "LEFT JOIN t.category c " +
+           "JOIN FETCH t.createdBy " +
+           "LEFT JOIN FETCH t.assignedTo a " +
+           "LEFT JOIN FETCH t.category c " +
+           "LEFT JOIN FETCH t.aiSuggestedCategory " +
            "WHERE (:createdById IS NULL OR t.createdBy.id = :createdById) AND " +
            "(:status IS NULL OR t.status = :status) AND " +
            "(:priority IS NULL OR t.priority = :priority) AND " +

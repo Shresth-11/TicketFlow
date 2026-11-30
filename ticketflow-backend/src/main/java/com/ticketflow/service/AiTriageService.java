@@ -28,8 +28,22 @@ public class AiTriageService {
     @Value("${gemini.api-key:${GEMINI_API_KEY:}}")
     private String geminiApiKey;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    // gemini-1.5-flash has been retired, so every Gemini call 404'd and silently fell back.
+    @Value("${gemini.model:gemini-2.5-flash}")
+    private String geminiModel = "gemini-2.5-flash";
+
+    // Bounded timeouts: with the default (infinite) ones a hung LLM call blocked ticket
+    // creation indefinitely instead of falling back to manual triage.
+    private final RestTemplate restTemplate = createRestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private static RestTemplate createRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5_000);
+        factory.setReadTimeout(15_000);
+        return new RestTemplate(factory);
+    }
 
     /**
      * Categorizes incoming support requests and drafts an initial reply.
@@ -87,7 +101,11 @@ public class AiTriageService {
 
         if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
             JsonNode rootNode = objectMapper.readTree(response.getBody());
-            String jsonContent = rootNode.path("choices").get(0).path("message").path("content").asText();
+            JsonNode choices = rootNode.path("choices");
+            if (!choices.isArray() || choices.isEmpty()) {
+                return null;
+            }
+            String jsonContent = choices.get(0).path("message").path("content").asText();
             return parseAiJsonResponse(jsonContent);
         }
 
@@ -109,20 +127,27 @@ public class AiTriageService {
         Map<String, Object> requestBody = Map.of(
                 "contents", List.of(
                         Map.of("parts", List.of(Map.of("text", prompt)))
-                )
+                ),
+                "generationConfig", Map.of("responseMimeType", "application/json", "temperature", 0.2)
         );
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        // Key in a header rather than the URL, so it doesn't end up in proxy/access logs.
+        headers.set("x-goog-api-key", geminiApiKey.trim());
 
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + geminiApiKey.trim();
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + geminiModel + ":generateContent";
         HttpEntity<String> entity = new HttpEntity<>(objectMapper.writeValueAsString(requestBody), headers);
 
         ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
 
         if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
             JsonNode rootNode = objectMapper.readTree(response.getBody());
-            String text = rootNode.path("candidates").get(0).path("content").path("parts").get(0).path("text").asText();
+            // path() never returns null; get(0) does, which turned a blocked/empty response into an NPE.
+            String text = rootNode.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+            if (text.isBlank()) {
+                return null;
+            }
             if (text.contains("```json")) {
                 text = text.substring(text.indexOf("```json") + 7);
                 if (text.contains("```")) {

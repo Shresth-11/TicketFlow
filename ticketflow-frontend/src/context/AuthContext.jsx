@@ -37,8 +37,9 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
-  const signup = async (email, password, fullName, role) => {
-    const res = await api.post('/auth/signup', { email, password, fullName, role });
+  // The server always creates EMPLOYEE accounts; roles can't be self-assigned.
+  const signup = async (email, password, fullName) => {
+    const res = await api.post('/auth/signup', { email, password, fullName });
     const { token: jwtToken, ...userData } = res.data;
     localStorage.setItem('ticketflow_token', jwtToken);
     localStorage.setItem('ticketflow_user', JSON.stringify(userData));
