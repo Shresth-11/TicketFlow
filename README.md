@@ -47,6 +47,17 @@ cd ticketflow-backend
 ```
 The API server runs at `http://localhost:8080`.
 
+Environment variables (all optional locally):
+
+| Variable | Purpose |
+|---|---|
+| `JWT_SECRET` | HMAC key for signing JWTs (32+ characters). **Set this in any deployment**; the built-in fallback is public. |
+| `OPENAI_API_KEY` | Enables GPT triage (priority, category, draft reply). |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Gemini triage when no OpenAI key is set (default model `gemini-2.5-flash`). |
+| `SHOW_SQL` | `true` to log Hibernate SQL. |
+
+New sign-ups are always created as `EMPLOYEE`; use the seeded agent/admin test accounts for staff features.
+
 ### 2. Frontend Setup
 ```bash
 cd ticketflow-frontend

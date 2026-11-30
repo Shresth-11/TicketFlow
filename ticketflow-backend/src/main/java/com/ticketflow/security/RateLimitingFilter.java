@@ -29,6 +29,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             String clientIp = getClientIp(request);
             long currentTime = System.currentTimeMillis();
 
+            // Drop expired windows so the map doesn't grow with every IP ever seen.
+            if (requestCounts.size() > 10_000) {
+                requestCounts.values().removeIf(c -> currentTime - c.startTime > 60000);
+            }
+
             RequestCounter counter = requestCounts.compute(clientIp, (key, existingCounter) -> {
                 if (existingCounter == null || (currentTime - existingCounter.startTime) > 60000) {
                     return new RequestCounter(currentTime, new AtomicInteger(1));
@@ -54,7 +59,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (xfHeader == null || xfHeader.isEmpty()) {
             return request.getRemoteAddr();
         }
-        return xfHeader.split(",")[0];
+        return xfHeader.split(",")[0].trim();
     }
 
     private static class RequestCounter {
